@@ -101,7 +101,8 @@ test("after durable receipt, acknowledgement and processing do not wait for opti
   let receive;
   const routeSource = source.slice(source.indexOf('router.post("/instagram",'), source.indexOf("module.exports = router"));
   vm.runInNewContext(routeSource, {
-    router: { post: (_, handler) => { receive = handler; } },
+    router: { post: (...args) => { receive = args.at(-1); } },
+    webhookSignatureCheck: (_req, _res, next) => next(),
     createWebhookReceiver: require("./webhookReceipt").createWebhookReceiver,
     supabase: { from: () => ({
       insert: async () => ({ error: null }),

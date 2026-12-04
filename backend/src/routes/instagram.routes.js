@@ -5,8 +5,23 @@ const {
   syncAccount,
 } = require("../services/instagramSync.service");
 const supabase = require("../lib/supabase");
+const { getRequestUser, sameEmail } = require("../lib/requestUser");
 
 const router = express.Router();
+
+// The frontend always asks for the signed-in user's own email, so this only
+// blocks requests for someone else's account.
+async function requireEmailOwner(req, res, next) {
+  try {
+    const user = await getRequestUser(req);
+    if (!user?.email) return res.status(401).json({ error: "Please sign in to view Instagram data." });
+    if (!sameEmail(user.email, req.params.email)) return res.status(403).json({ error: "You cannot access another user's Instagram account." });
+    return next();
+  } catch (error) {
+    console.error("Instagram route authentication failed:", error.message);
+    return res.status(503).json({ error: "Unable to verify your session." });
+  }
+}
 
 // Verify ownership from the signed-in session; never trust an email in the body.
 router.post("/disconnect", async (req, res) => {
@@ -25,7 +40,7 @@ router.post("/disconnect", async (req, res) => {
   }
 });
 
-router.get("/me/:email", async (req, res) => {
+router.get("/me/:email", requireEmailOwner, async (req, res) => {
   try {
     const dashboard = await getDashboard(req.params.email);
 
@@ -44,7 +59,7 @@ router.get("/me/:email", async (req, res) => {
   }
 });
 
-router.get("/dashboard/:email", async (req, res) => {
+router.get("/dashboard/:email", requireEmailOwner, async (req, res) => {
   try {
     const dashboard = await getDashboard(req.params.email);
     return res.json(dashboard);
@@ -54,7 +69,7 @@ router.get("/dashboard/:email", async (req, res) => {
   }
 });
 
-router.post("/sync/:email", async (req, res) => {
+router.post("/sync/:email", requireEmailOwner, async (req, res) => {
   try {
     if (
       process.env.BACKEND_STORAGE === "local" &&
@@ -83,7 +98,7 @@ router.post("/sync/:email", async (req, res) => {
   }
 });
 
-router.get("/posts/:email", async (req, res) => {
+router.get("/posts/:email", requireEmailOwner, async (req, res) => {
   try {
     const dashboard = await getDashboard(req.params.email);
     return res.json(dashboard.media || []);
@@ -93,7 +108,7 @@ router.get("/posts/:email", async (req, res) => {
   }
 });
 
-router.get("/comments/:email", async (req, res) => {
+router.get("/comments/:email", requireEmailOwner, async (req, res) => {
   try {
     const dashboard = await getDashboard(req.params.email);
     return res.json(dashboard.comments || []);
@@ -103,7 +118,7 @@ router.get("/comments/:email", async (req, res) => {
   }
 });
 
-router.get("/messaging-status/:email", async (req, res) => {
+router.get("/messaging-status/:email", requireEmailOwner, async (req, res) => {
   try {
     const { data: account, error } = await supabase
       .from("instagram_accounts")

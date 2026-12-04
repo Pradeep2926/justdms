@@ -9,6 +9,11 @@ const hasSupabaseConfig =
   Boolean(process.env.SUPABASE_URL) &&
   Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 
+// A production server must never quietly write to a local JSON file.
+if (!hasSupabaseConfig && process.env.NODE_ENV === "production") {
+  throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in production.");
+}
+
 const supabase = hasSupabaseConfig
   ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
   : require("./localStore");

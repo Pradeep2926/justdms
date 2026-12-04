@@ -16,6 +16,8 @@ const { publicResourceUrl } = require("../lib/resourceLink");
 const { createWebhookDiagnostics, messagingRoute } = require("../lib/webhookDiagnostics");
 const messagingDiagnostics = createWebhookDiagnostics({ db: supabase });
 const { createWebhookReceiver } = require("../lib/webhookReceipt");
+const { getRequestUser, sameEmail } = require("../lib/requestUser");
+const { createSignatureCheck } = require("../lib/webhookSignature");
 const { createCommentQueue, commentWasHandled, recoveredOpeningState } = require("../lib/commentProcessing");
 const serializeComment = createCommentQueue();
 
@@ -1772,7 +1774,11 @@ async function fetchCommentsForRetrigger({ account, mediaId, limit = 250 }) {
 router.post("/retrigger/:automationId", async (req, res) => {
   try {
     const { automationId } = req.params;
-    const userEmail = String(req.body?.userEmail || "").trim().toLowerCase();
+    // Ownership comes from the signed-in session, never from the request body.
+    const user = await getRequestUser(req);
+    if (!user?.email) {
+      return res.status(401).json({ error: "Please sign in to re-trigger this automation." });
+    }
     const { data: automation, error: automationError } = await supabase
       .from("automations")
       .select("*")
@@ -1783,7 +1789,7 @@ router.post("/retrigger/:automationId", async (req, res) => {
     if (!automation) {
       return res.status(404).json({ error: "Automation not found" });
     }
-    if (!userEmail || String(automation.user_email || "").toLowerCase() !== userEmail) {
+    if (!sameEmail(user.email, automation.user_email)) {
       return res.status(403).json({ error: "This automation does not belong to this user" });
     }
     if (automation.is_active === false) {
@@ -1913,8 +1919,12 @@ router.get("/instagram", (req, res) => {
   return res.sendStatus(403);
 });
 
-router.post("/instagram", createWebhookReceiver({
+// Runs before the receipt is saved; in the default log mode it never blocks an event.
+const webhookSignatureCheck = createSignatureCheck();
+
+router.post("/instagram", webhookSignatureCheck, createWebhookReceiver({
   db: supabase, processWebhook, diagnostics: messagingDiagnostics,
 }));
 
 module.exports = router;
+module.exports.webhookSignatureStats = webhookSignatureCheck.stats;

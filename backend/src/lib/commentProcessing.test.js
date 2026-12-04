@@ -1,4 +1,5 @@
 const test = require("node:test");
+const { sameEmail } = require("./requestUser");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -105,7 +106,8 @@ test("six previously sent comments are reported as handled, including older comm
     opening_dm_sent_at: "2026-10-24T02:47:00Z", current_step: "opening_dm_failed" }));
   let handler, result, repaired = 0;
   vm.runInNewContext(source.slice(source.indexOf('router.post("/retrigger/'), source.indexOf('router.get("/instagram"')), {
-    console: { error() {} }, commentWasHandled, recoveredOpeningState,
+    console: { error() {} }, commentWasHandled, recoveredOpeningState, sameEmail,
+    getRequestUser: async () => ({ id: "owner", email: "Owner@Example.com" }),
     router: { post: (_, fn) => { handler = fn; } },
     supabase: { from(table) { const q = {
       select() { return q; }, eq() { return q; }, in() { return q; },

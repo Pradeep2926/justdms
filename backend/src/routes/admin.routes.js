@@ -14,6 +14,13 @@ router.use(createRequireAdmin({ getUser: getAuthenticatedUser }));
 
 router.get("/access", (req, res) => res.json({ isAdmin: true }));
 
+// Signature results since the last restart, to confirm every real Meta event
+// passes before switching WEBHOOK_SIGNATURE_MODE to enforce.
+router.get("/webhook-signature", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.json(require("./webhook.routes").webhookSignatureStats());
+});
+
 // Coalesce concurrent refreshes; never cache data in a publicly cacheable response.
 let snapshot = null;
 let snapshotAt = 0;

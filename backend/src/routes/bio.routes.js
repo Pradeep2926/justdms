@@ -1,6 +1,6 @@
 const express = require("express");
 const supabase = require("../lib/supabase");
-const { getAuthenticatedUser } = require("../lib/authClient");
+const { getRequestUser: getSharedRequestUser } = require("../lib/requestUser");
 const {
   compactPositions,
   isLikelyBot,
@@ -31,13 +31,8 @@ function rateLimit(key, limit, windowMs) {
   return current.count <= limit;
 }
 
-async function getRequestUser(req) {
-  const user = await getAuthenticatedUser(req);
-  if (user) return user;
-  if (process.env.NODE_ENV !== "production" && req.headers["x-user-email"]) {
-    return { id: req.headers["x-user-id"] || "00000000-0000-0000-0000-000000000001", email: req.headers["x-user-email"] };
-  }
-  return null;
+function getRequestUser(req) {
+  return getSharedRequestUser(req);
 }
 
 async function requireUser(req, res, next) {

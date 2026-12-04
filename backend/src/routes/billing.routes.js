@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const express = require("express");
 const axios = require("axios");
 const supabase = require("../lib/supabase");
-const { getAuthenticatedUser } = require("../lib/authClient");
+const { getRequestUser: getSharedRequestUser } = require("../lib/requestUser");
 const { isActivePaidSubscription } = require("../lib/automationAccess");
 const { qualifyReferralForSubscription } = require("../lib/referral");
 
@@ -33,18 +33,8 @@ function safeEqual(left, right) {
   );
 }
 
-async function getRequestUser(req) {
-  const user = await getAuthenticatedUser(req);
-  if (user) return user;
-
-  if (process.env.NODE_ENV !== "production" && req.headers["x-user-email"]) {
-    return {
-      id: req.headers["x-user-id"] || "local-user",
-      email: req.headers["x-user-email"],
-    };
-  }
-
-  return null;
+function getRequestUser(req) {
+  return getSharedRequestUser(req, { fallbackId: "local-user" });
 }
 
 async function requireUser(req, res, next) {
