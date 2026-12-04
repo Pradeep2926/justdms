@@ -80,9 +80,13 @@ router.post("/instagram/start", async (req, res) => {
   if (config.missing.length) {
     return res.status(500).json({ error: `Missing Instagram environment variables: ${config.missing.join(", ")}` });
   }
+  // Asking for the password again sends many users through Instagram's own
+  // checkpoint screens, which can drop them on the Instagram feed. Only force
+  // a fresh login when the user is deliberately switching accounts.
+  const switchAccount = req.body?.switchAccount === true;
   const params = new URLSearchParams({
     enable_fb_login: "0",
-    force_reauth: "true",
+    ...(switchAccount ? { force_reauth: "true" } : {}),
     client_id: config.appId,
     redirect_uri: config.redirectUri,
     response_type: "code",

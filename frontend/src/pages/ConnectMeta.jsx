@@ -42,7 +42,7 @@ export default function ConnectMeta() {
     try {
       setConnectLoading(true);
       setConnectError("");
-      const { data } = await api.post("/auth/instagram/start");
+      const { data } = await api.post("/auth/instagram/start", { switchAccount });
       window.location.href = data.url;
     } catch (error) {
       setConnectError(
