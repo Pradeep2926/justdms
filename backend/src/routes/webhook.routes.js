@@ -14,6 +14,7 @@ const {
 } = require("../lib/deliveryError");
 const { publicResourceUrl } = require("../lib/resourceLink");
 const { createWebhookDiagnostics, messagingRoute } = require("../lib/webhookDiagnostics");
+const { inboundTriggerTypes, isStoryReply, listensToStoryReplies, pickInboundAutomation } = require("../lib/inboundTrigger");
 const messagingDiagnostics = createWebhookDiagnostics({ db: supabase });
 const { createWebhookReceiver } = require("../lib/webhookReceipt");
 const { getRequestUser, sameEmail } = require("../lib/requestUser");
@@ -1645,24 +1646,27 @@ async function processInboundMessage({ messaging }) {
     .select("*")
     .eq("user_email", account.user_email)
     .eq("is_active", true)
-    .eq("trigger_type", "dm_keyword")
+    .in("trigger_type", inboundTriggerTypes(messaging.message))
     .order("created_at", { ascending: false });
 
   if (error) throw error;
-  const automation = automations.find((rule) => dmAutomationMatches(rule, text));
-  if (!automation) return { status: "skipped", reason: "no_dm_keyword_match" };
+  const automation = pickInboundAutomation(automations, { message: messaging.message, matches: dmAutomationMatches });
+  if (!automation) return { status: "skipped", reason: isStoryReply(messaging.message) ? "no_story_reply_match" : "no_dm_keyword_match" };
+  const storyTriggered = isStoryReply(messaging.message) && listensToStoryReplies(automation);
 
   let interaction = await findInteraction({
     automationId: automation.id,
     instagramSenderId: senderId,
   });
+  // Keep a past comment interaction intact; a story reply gets its own record.
+  if (interaction?.comment_id) interaction = null;
   interaction = await upsertInteraction(interaction, {
     automation_id: automation.id,
     connected_account_id: account.id,
     instagram_sender_id: senderId,
     comment_id: null,
     media_id: null,
-    current_step: "dm_received",
+    current_step: storyTriggered ? "story_reply_received" : "dm_received",
     follow_status: "unknown",
     resource_delivery_status: "not_delivered",
     resource_delivered_at: null,
@@ -1677,13 +1681,15 @@ async function processInboundMessage({ messaging }) {
     automationId: automation.id,
     connectedAccountId: account.id,
     instagramSenderId: senderId,
-    eventType: "dm_trigger_matched",
+    eventType: storyTriggered ? "story_reply_matched" : "dm_trigger_matched",
     direction: "inbound",
     payload: messaging.message,
   });
 
   const messagingAccount = { ...account, messaging_owner_id: recipientId };
-  if (!automation.follow_required) {
+  // Story replies get the resource straight away; the follow gate belongs to
+  // the comment flow, which starts from a public reply and an opening DM.
+  if (!automation.follow_required || storyTriggered) {
     await sendResource({ account: messagingAccount, automation, interaction });
     return;
   }

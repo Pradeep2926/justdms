@@ -57,11 +57,16 @@ const TRIGGER_OPTIONS = [
   {
     value: "story",
     title: "User replies to your stories",
-    description: "Start flows from story replies.",
+    description: "Start a flow when someone replies to any of your stories.",
     icon: "instagram",
-    available: false,
+    available: true,
   },
 ];
+
+// The builder's trigger names and the values the API stores.
+const TRIGGER_TO_API = { comment: "comment", dm: "dm_keyword", story: "story_reply" };
+const TRIGGER_FROM_API = { comment: "comment", dm_keyword: "dm", story_reply: "story" };
+const TRIGGER_SUBJECT = { comment: "comment", dm: "DM", story: "story reply" };
 
 export default function AutomationBuilder({
   user,
@@ -78,8 +83,16 @@ export default function AutomationBuilder({
   );
   const [triggerType, setTriggerType] = useState(
     initialAutomation
-      ? initialAutomation.trigger_type === "dm_keyword" ? "dm" : "comment"
+      ? TRIGGER_FROM_API[initialAutomation.trigger_type] || "comment"
       : null
+  );
+  const [storyRepliesToo, setStoryRepliesToo] = useState(
+    initialAutomation?.story_reply_enabled === true
+  );
+  // "any" (recommended): every reply to any story gets the DM.
+  // "keywords": only story replies that match this automation's keywords.
+  const [storyReplyMatch, setStoryReplyMatch] = useState(
+    initialAutomation?.story_reply_match === "keywords" ? "keywords" : "any"
   );
   const [triggerMatchType, setTriggerMatchType] = useState(
     initialAutomation?.trigger_match_type === "contains" ? "contains" : "exact"
@@ -170,19 +183,22 @@ export default function AutomationBuilder({
       resourceButtons.every(
         (button) => button.label.trim() && button.url.trim()
       ));
+  const messageTrigger = triggerType === "dm" || triggerType === "story";
   const canSave =
     automationName.trim() &&
     triggerType &&
     triggerValue &&
     successMessage.trim() &&
     linkButtonsComplete &&
-    (triggerType === "dm" || (selectedPost && publicReply.trim()));
+    (messageTrigger || (selectedPost && publicReply.trim()));
   const payload = {
     name: automationName.trim(),
     user_id: user?.id,
     user_email: user?.email,
     media_id: triggerType === "comment" ? selectedPost : null,
-    trigger_type: triggerType === "dm" ? "dm_keyword" : "comment",
+    trigger_type: TRIGGER_TO_API[triggerType] || "comment",
+    story_reply_enabled: triggerType === "comment" && storyRepliesToo,
+    story_reply_match: triggerType === "comment" && storyRepliesToo ? storyReplyMatch : "any",
     trigger_match_type: triggerMatchType,
     trigger_value: triggerValue,
     retrigger_enabled: false,
@@ -222,8 +238,8 @@ export default function AutomationBuilder({
             ? "Add a label and URL for every link button."
             : !triggerType
               ? "Choose a trigger type."
-              : triggerType === "dm"
-              ? "Add a name and at least one DM keyword."
+              : messageTrigger
+              ? `Add a name and at least one ${TRIGGER_SUBJECT[triggerType]} keyword.`
               : "Add a name, select a post, add a keyword, and add at least one comment reply."
       );
       return;
@@ -351,7 +367,7 @@ export default function AutomationBuilder({
             value={triggerType}
             onChange={(value) => {
               setTriggerType(value);
-              if (value === "dm") setOpeningEnabled(false);
+              if (value === "dm" || value === "story") setOpeningEnabled(false);
             }}
             onClear={() => setTriggerType(null)}
           />
@@ -372,13 +388,15 @@ export default function AutomationBuilder({
           />
         </BuilderSection>}
 
-        {triggerType && <BuilderSection step={triggerType === "dm" ? "2" : "3"} title="Choose a keyword" complete={Boolean(triggerValue)}>
+        {triggerType && <BuilderSection step={messageTrigger ? "2" : "3"} title="Choose a keyword" complete={Boolean(triggerValue)}>
           <SetupActionCard
             icon={<Languages className="h-7 w-7" />}
             title={anyKeyword ? "Any keyword" : keywords.length ? keywords.join(", ") : "Setup Keywords"}
             description={
-              triggerType === "dm"
-                ? `Inbound DMs that ${triggerMatchType === "contains" ? "contain" : "exactly match"} these words will start the automation.`
+              messageTrigger
+                ? `${triggerType === "story" ? "Story replies" : "Inbound DMs"} that ${triggerMatchType === "contains" ? "contain" : "exactly match"} these words will start the automation.`
+                : storyRepliesToo && storyReplyMatch === "keywords"
+                ? "Comments and story replies matching these words will start the automation."
                 : "Comments matching these words will start the automation."
             }
             actionLabel="Edit"
@@ -399,6 +417,15 @@ export default function AutomationBuilder({
             actionLabel="Edit"
             complete={Boolean(publicReply.trim())}
             onClick={() => setModal("replies")}
+          />
+        </BuilderSection>}
+
+        {triggerType === "comment" && <BuilderSection step="5" title="Story replies" complete={storyRepliesToo}>
+          <StoryRepliesCard
+            enabled={storyRepliesToo}
+            onToggle={() => setStoryRepliesToo(!storyRepliesToo)}
+            match={storyReplyMatch}
+            onMatchChange={setStoryReplyMatch}
           />
         </BuilderSection>}
 
@@ -446,7 +473,7 @@ export default function AutomationBuilder({
           setAnyKeyword={setAnyKeyword}
           matchType={triggerMatchType}
           setMatchType={setTriggerMatchType}
-          subject={triggerType === "dm" ? "DM" : "comment"}
+          subject={TRIGGER_SUBJECT[triggerType] || "comment"}
           onClose={() => setModal(null)}
         />
       )}
@@ -456,6 +483,47 @@ export default function AutomationBuilder({
           setReplies={setCommentReplies}
           onClose={() => setModal(null)}
         />
+      )}
+    </div>
+  );
+}
+
+const STORY_MATCH_OPTIONS = [
+  { value: "any", title: "Any reply to any story", badge: "Recommended", description: "Everyone who replies to any of your stories gets this DM." },
+  { value: "keywords", title: "Only replies with your keywords", description: "Story replies must match the keywords above, like comments do." },
+];
+
+function StoryRepliesCard({ enabled, onToggle, match, onMatchChange }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white">
+      <div className="flex items-center gap-4 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-bold text-slate-950">Also reply to your stories</h4>
+            {enabled && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">ON</span>}
+          </div>
+          <p className="mt-0.5 text-xs leading-5 text-slate-500">
+            Send the response message when someone replies to your stories. Story replies skip the public reply and follow check.
+          </p>
+        </div>
+        <Toggle enabled={enabled} onChange={onToggle} />
+      </div>
+      {enabled && (
+        <div role="radiogroup" aria-label="Which story replies" className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-2">
+          {STORY_MATCH_OPTIONS.map((option) => {
+            const selected = match === option.value;
+            return (
+              <button key={option.value} type="button" role="radio" aria-checked={selected} onClick={() => onMatchChange(option.value)}
+                className={`rounded-lg border p-3 text-left transition ${selected ? "border-brand-500 bg-brand-50/60 ring-1 ring-brand-500" : "border-slate-200 hover:border-slate-300"}`}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-slate-950">{option.title}</span>
+                  {option.badge && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{option.badge}</span>}
+                </span>
+                <span className="mt-1 block text-xs leading-5 text-slate-500">{option.description}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -898,7 +966,9 @@ function FlowPreview({
         <div>
           <h3 className="text-2xl font-bold text-slate-950">Response Flow</h3>
           <p className="text-sm font-medium text-slate-500">
-            {triggerType === "dm"
+            {triggerType === "story"
+              ? "This response is sent when a reply to your story matches the trigger."
+              : triggerType === "dm"
               ? "This response is sent when an incoming DM matches the trigger."
               : "This is what happens after the public comment reply."}
           </p>
@@ -989,7 +1059,9 @@ function FlowPreview({
           <div className="min-w-0 flex-1">
             <h3 className="text-xl font-bold text-slate-950">Resource Message</h3>
             <p className="text-sm font-semibold text-slate-500">
-              {triggerType === "dm"
+              {triggerType === "story"
+                ? "Sent immediately when a story reply matches the trigger."
+                : triggerType === "dm"
                 ? "Sent immediately when an incoming DM matches the trigger."
                 : "Sent after Get Details, or after follow gate passes."}
             </p>

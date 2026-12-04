@@ -1,6 +1,7 @@
 const express = require("express");
 const supabase = require("../lib/supabase");
 const { getAuthenticatedUser } = require("../lib/authClient");
+const { normalizeStoryReplyMatch, normalizeTriggerType } = require("../lib/inboundTrigger");
 const {
   normalizeEmail,
   ownsAutomationEmail,
@@ -32,6 +33,8 @@ const AUTOMATION_UPDATE_FIELDS = [
   "resource_url",
   "resource_button_label",
   "resource_buttons",
+  "story_reply_enabled",
+  "story_reply_match",
   "is_active",
 ];
 
@@ -48,6 +51,8 @@ async function runWithLegacyColumnFallback(record, write) {
     "opening_dm_enabled",
     "retrigger_enabled",
     "resource_buttons",
+    "story_reply_enabled",
+    "story_reply_match",
   ];
 
   for (let attempt = 0; attempt <= optionalColumns.length; attempt += 1) {
@@ -359,11 +364,12 @@ router.post("/", requireAutomationPlan, async (req, res) => {
       resource_url,
       resource_button_label,
       resource_buttons,
+      story_reply_enabled,
+      story_reply_match,
       is_active,
     } = req.body;
 
-    const normalizedTriggerType =
-      trigger_type === "dm_keyword" ? "dm_keyword" : "comment";
+    const normalizedTriggerType = normalizeTriggerType(trigger_type);
 
     if (is_active !== false) {
       const activeCount = await countActiveAutomations(req.automationUser.email);
@@ -393,6 +399,9 @@ router.post("/", requireAutomationPlan, async (req, res) => {
       name: name || null,
       media_id: normalizedTriggerType === "comment" ? media_id : null,
       trigger_type: normalizedTriggerType,
+      // A comment automation can also answer replies to the creator's stories.
+      story_reply_enabled: normalizedTriggerType === "comment" && story_reply_enabled === true,
+      story_reply_match: normalizeStoryReplyMatch(story_reply_match),
       trigger_match_type:
         trigger_match_type === "contains" ? "contains" : "exact",
       trigger_value,
@@ -485,6 +494,16 @@ router.patch("/:id", requireAutomationPlan, async (req, res) => {
       return res.status(400).json({ error: "No supported fields to update" });
     }
 
+    // Only known trigger types can be saved; a message trigger never targets a post.
+    if ("trigger_type" in updates) {
+      updates.trigger_type = normalizeTriggerType(updates.trigger_type);
+      if (updates.trigger_type !== "comment") {
+        updates.media_id = null;
+        updates.story_reply_enabled = false;
+      }
+    }
+    if ("story_reply_enabled" in updates) updates.story_reply_enabled = updates.story_reply_enabled === true;
+    if ("story_reply_match" in updates) updates.story_reply_match = normalizeStoryReplyMatch(updates.story_reply_match);
     updates.updated_at = new Date().toISOString();
 
     const { data: ownedAutomation, error: ownershipError } = await supabase

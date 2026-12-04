@@ -69,6 +69,10 @@ function matchesFilter(row, filter) {
     return value >= filter.value;
   }
 
+  if (filter.op === "in") {
+    return filter.value.includes(value);
+  }
+
   return true;
 }
 
@@ -112,6 +116,11 @@ class LocalQuery {
 
   gte(column, value) {
     this.filters.push({ op: "gte", column, value });
+    return this;
+  }
+
+  in(column, values) {
+    this.filters.push({ op: "in", column, value: [...values] });
     return this;
   }
 

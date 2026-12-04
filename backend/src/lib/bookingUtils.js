@@ -64,12 +64,19 @@ function isValidTimeZone(value) {
   }
 }
 
+// Postgres time columns come back as HH:MM:SS, while the dashboard sends HH:MM.
 function minutesOfDay(value) {
-  const match = /^(\d{2}):(\d{2})$/.exec(String(value || ""));
+  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(value || ""));
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
-  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+  return hours < 24 && minutes < 60 && Number(match[3] || 0) < 60 ? hours * 60 + minutes : null;
+}
+
+function normalizeTime(value) {
+  const total = minutesOfDay(value);
+  if (total === null) return null;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 function zonedParts(date, timeZone) {
@@ -152,7 +159,7 @@ function buildUpiUrl({ upiId, payeeName, amount, note }) {
 
 module.exports = {
   BOOKING_STATUSES, OCCUPYING_STATUSES, buildUpiUrl, canTransition,
-  createLookupToken, generateSlots, hashLookupToken, isValidTimeZone,
+  createLookupToken, generateSlots, hashLookupToken, isValidTimeZone, normalizeTime,
   normalizeBookingUsername, overlaps, validateBookingUsername,
   validateRazorpayLink, validateUpiId, weekdayForDate, zonedDateTimeToUtc,
 };

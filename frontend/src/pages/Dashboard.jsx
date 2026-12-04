@@ -195,7 +195,7 @@ function AutomationRow({ automation, onClick }) {
   return (
     <button type="button" onClick={onClick} className="group flex w-full items-center gap-3 py-3 text-left">
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Zap className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{automation.name || "Instagram automation"}</span><span className="mt-1 block truncate text-xs text-slate-500">{automation.trigger_type === "dm_keyword" ? "DM keyword" : "Comment to DM"}{automation.trigger_value && automation.trigger_value !== "*" ? ` · ${automation.trigger_value}` : ""}</span></span>
+      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-900">{automation.name || "Instagram automation"}</span><span className="mt-1 block truncate text-xs text-slate-500">{automation.trigger_type === "dm_keyword" ? "DM keyword" : automation.trigger_type === "story_reply" ? "Story reply" : automation.story_reply_enabled ? "Comment + story reply" : "Comment to DM"}{automation.trigger_value && automation.trigger_value !== "*" ? ` · ${automation.trigger_value}` : ""}</span></span>
       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700"><CheckCircle2 className="h-3 w-3" /> Active</span>
       <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
     </button>

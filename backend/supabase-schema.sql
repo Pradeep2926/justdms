@@ -183,6 +183,8 @@ alter table automations
   add column if not exists resource_button_label text,
   add column if not exists resource_buttons jsonb default '[]'::jsonb,
   add column if not exists is_active boolean default true,
+  add column if not exists story_reply_enabled boolean not null default false,
+  add column if not exists story_reply_match text not null default 'any' check (story_reply_match in ('any', 'keywords')),
   add column if not exists updated_at timestamptz default now();
 
 alter table instagram_accounts

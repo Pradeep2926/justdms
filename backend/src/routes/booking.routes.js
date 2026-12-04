@@ -5,7 +5,7 @@ const { getRequestUser: getSharedRequestUser } = require("../lib/requestUser");
 const { bookingEmailHtml, sendBookingEmail } = require("../services/bookingEmail.service");
 const {
   buildUpiUrl, canTransition, createLookupToken, generateSlots, hashLookupToken,
-  isValidTimeZone, normalizeBookingUsername, validateBookingUsername,
+  isValidTimeZone, normalizeBookingUsername, normalizeTime, validateBookingUsername,
   validateRazorpayLink, validateUpiId, weekdayForDate,
 } = require("../lib/bookingUtils");
 
@@ -156,8 +156,8 @@ router.put("/availability", requireUser, async (req, res) => {
   try {
     const profile = await ownerProfile(req.bookingUser.id);
     if (!profile) return res.status(400).json({ error: "Save your booking profile first." });
-    const windows = Array.isArray(req.body.windows) ? req.body.windows : [];
-    if (windows.some((w) => !Number.isInteger(Number(w.weekday)) || !/^\d{2}:\d{2}$/.test(w.start_time) || !/^\d{2}:\d{2}$/.test(w.end_time) || w.start_time >= w.end_time)) return res.status(400).json({ error: "Enter valid availability windows." });
+    const windows = (Array.isArray(req.body.windows) ? req.body.windows : []).map((w) => ({ ...w, start_time: normalizeTime(w.start_time), end_time: normalizeTime(w.end_time) }));
+    if (windows.some((w) => !Number.isInteger(Number(w.weekday)) || !w.start_time || !w.end_time || w.start_time >= w.end_time)) return res.status(400).json({ error: "Enter valid availability windows." });
     await supabase.from("booking_availability").delete().eq("profile_id", profile.id);
     const payload = windows.map((w) => ({ profile_id: profile.id, weekday: Number(w.weekday), start_time: w.start_time, end_time: w.end_time, is_enabled: w.is_enabled !== false }));
     const result = payload.length ? await supabase.from("booking_availability").insert(payload).select() : { data: [], error: null };
