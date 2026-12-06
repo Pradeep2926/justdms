@@ -301,19 +301,6 @@ router.get(
     }
 
     const automationIds = new Set(ownedAutomations.map((automation) => automation.id));
-    const [{ data: events = [], error: eventsError }, { data: interactions = [], error: interactionsError }] =
-      await Promise.all([
-        fetchRowsForAutomations("automation_events", "id,automation_id,event_type,status", [...automationIds]),
-        fetchRowsForAutomations("automation_interactions", "id,automation_id,follow_status", [...automationIds]),
-      ]);
-
-    if (eventsError || interactionsError) {
-      console.warn(
-        "Automation metrics unavailable:",
-        eventsError?.message || interactionsError?.message
-      );
-    }
-
     const metrics = new Map(
       ownedAutomations.map((automation) => [
         automation.id,
@@ -321,27 +308,56 @@ router.get(
       ])
     );
 
-    if (!eventsError) {
-      events.forEach((event) => {
-        if (!automationIds.has(event.automation_id)) return;
-        const metric = metrics.get(event.automation_id);
-        if (event.event_type === "button_clicked") metric.total_clicks += 1;
-        if (
-          event.status === "sent" &&
-          ["opening_dm_sent", "follow_prompt_sent", "resource_sent"].includes(event.event_type)
-        ) {
-          metric.messages_sent += 1;
-        }
-      });
-    }
+    // Fast path: one SQL call that counts in the database.
+    const { data: stats, error: statsError } = await supabase.rpc("automation_stats", {
+      automation_ids: [...automationIds],
+    });
 
-    if (!interactionsError) {
-      interactions.forEach((interaction) => {
-        if (!automationIds.has(interaction.automation_id)) return;
-        if (interaction.follow_status === "following") {
-          metrics.get(interaction.automation_id).followers_gained += 1;
-        }
+    if (!statsError) {
+      (stats || []).forEach((row) => {
+        metrics.set(row.automation_id, {
+          messages_sent: Number(row.messages_sent) || 0,
+          total_clicks: Number(row.total_clicks) || 0,
+          followers_gained: Number(row.followers_gained) || 0,
+        });
       });
+    } else {
+      // Fallback until the automation_stats migration is applied.
+      const [{ data: events = [], error: eventsError }, { data: interactions = [], error: interactionsError }] =
+        await Promise.all([
+          fetchRowsForAutomations("automation_events", "id,automation_id,event_type,status", [...automationIds]),
+          fetchRowsForAutomations("automation_interactions", "id,automation_id,follow_status", [...automationIds]),
+        ]);
+
+      if (eventsError || interactionsError) {
+        console.warn(
+          "Automation metrics unavailable:",
+          eventsError?.message || interactionsError?.message
+        );
+      }
+
+      if (!eventsError) {
+        events.forEach((event) => {
+          if (!automationIds.has(event.automation_id)) return;
+          const metric = metrics.get(event.automation_id);
+          if (event.event_type === "button_clicked") metric.total_clicks += 1;
+          if (
+            event.status === "sent" &&
+            ["opening_dm_sent", "follow_prompt_sent", "resource_sent"].includes(event.event_type)
+          ) {
+            metric.messages_sent += 1;
+          }
+        });
+      }
+
+      if (!interactionsError) {
+        interactions.forEach((interaction) => {
+          if (!automationIds.has(interaction.automation_id)) return;
+          if (interaction.follow_status === "following") {
+            metrics.get(interaction.automation_id).followers_gained += 1;
+          }
+        });
+      }
     }
 
     return res.json(
