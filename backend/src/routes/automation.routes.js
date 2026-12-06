@@ -38,6 +38,29 @@ const AUTOMATION_UPDATE_FIELDS = [
   "is_active",
 ];
 
+// Supabase returns at most 1000 rows per request, so read the rows for these
+// automations in pages instead of loading the whole table once.
+async function fetchRowsForAutomations(table, columns, automationIds) {
+  const rows = [];
+  const pageSize = 1000;
+  const idChunks = [];
+  for (let i = 0; i < automationIds.length; i += 100) idChunks.push(automationIds.slice(i, i + 100));
+  for (const ids of idChunks) {
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from(table)
+        .select(columns)
+        .in("automation_id", ids)
+        .order("id", { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) return { data: rows, error };
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) break;
+    }
+  }
+  return { data: rows, error: null };
+}
+
 function isMissingColumnError(error, column) {
   return String(error?.message || error || "")
     .toLowerCase()
@@ -168,9 +191,11 @@ router.get(
       return res.json(emptyMetrics);
     }
 
-    const { data: allEvents = [], error: eventsError } = await supabase
-      .from("automation_events")
-      .select("automation_id,event_type,status,instagram_sender_id,comment_id,created_at");
+    const { data: allEvents = [], error: eventsError } = await fetchRowsForAutomations(
+      "automation_events",
+      "id,automation_id,event_type,status,instagram_sender_id,comment_id,created_at",
+      automationIds
+    );
     if (eventsError) throw eventsError;
 
     const automationIdSet = new Set(automationIds);
@@ -278,8 +303,8 @@ router.get(
     const automationIds = new Set(ownedAutomations.map((automation) => automation.id));
     const [{ data: events = [], error: eventsError }, { data: interactions = [], error: interactionsError }] =
       await Promise.all([
-        supabase.from("automation_events").select("automation_id,event_type,status"),
-        supabase.from("automation_interactions").select("automation_id,follow_status"),
+        fetchRowsForAutomations("automation_events", "id,automation_id,event_type,status", [...automationIds]),
+        fetchRowsForAutomations("automation_interactions", "id,automation_id,follow_status", [...automationIds]),
       ]);
 
     if (eventsError || interactionsError) {
