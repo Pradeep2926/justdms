@@ -7,7 +7,7 @@ import AutomationBuilder from "../components/automation/AutomationBuilder";
 import AutomationList from "../components/automation/AutomationList";
 import { AutomationLoader } from "../components/common/PageLoader";
 import api from "../api/api";
-import { ArrowRight, CalendarDays, Crown, Filter, Instagram, Plus, Search, Sparkles, Workflow } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Crown, Filter, Instagram, Plus, Search, Sparkles, Workflow } from "lucide-react";
 import { useInstagram } from "../hooks/useInstagram";
 import { useSubscription } from "../hooks/useSubscription";
 import { useNavigate } from "react-router-dom";
@@ -23,7 +23,8 @@ export default function Automation() {
   const [editingAutomation, setEditingAutomation] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [dateFilter, setDateFilter] = useState("30");
+  const [dateFilter, setDateFilter] = useState("");
+  const [page, setPage] = useState(1);
   const { ig, media: posts, connected, loading: instagramLoading } = useInstagram(user?.email);
 
   const filteredAutomations = automations.filter((automation) => {
@@ -42,6 +43,15 @@ export default function Automation() {
     const matchesDate = !dateFilter || changedAt >= cutoff;
     return matchesSearch && matchesStatus && matchesDate;
   });
+
+  const PAGE_SIZE = 10;
+  const pageCount = Math.max(1, Math.ceil(filteredAutomations.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedAutomations = filteredAutomations.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, dateFilter]);
 
   const fetchAutomations = useCallback(async (email) => {
     try {
@@ -268,13 +278,40 @@ export default function Automation() {
 
         {!showBuilder && (
           <AutomationList
-            automations={filteredAutomations}
+            automations={pagedAutomations}
             posts={posts}
             account={ig}
             onEdit={handleEdit}
             onDelete={handleDelete}
             onToggleStatus={handleToggleStatus}
           />
+        )}
+
+        {!showBuilder && filteredAutomations.length > PAGE_SIZE && (
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <p className="text-sm text-slate-500">
+              Showing {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredAutomations.length)} of {filteredAutomations.length}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={currentPage === 1}
+                onClick={() => { setPage(currentPage - 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              >
+                <ChevronLeft className="h-4 w-4" /> Previous
+              </button>
+              <span className="px-2 text-sm font-semibold text-slate-700">Page {currentPage} of {pageCount}</span>
+              <button
+                type="button"
+                className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={currentPage === pageCount}
+                onClick={() => { setPage(currentPage + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              >
+                Next <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </AppLayout>
