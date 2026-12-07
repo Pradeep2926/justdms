@@ -207,13 +207,13 @@ export default function Settings() {
                 <button
                   type="button"
                   onClick={() => openUpgrade("manual")}
-                  className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-5 text-left transition hover:border-amber-200 hover:bg-amber-50/50"
+                  className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 text-left transition hover:border-emerald-300 hover:bg-emerald-100"
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-500">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-white">
                     <Lock className="h-5 w-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 font-bold text-slate-700">
+                    <span className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
                       WhatsApp support
                       <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"><Crown className="h-3 w-3" /> Pro</span>
                     </span>

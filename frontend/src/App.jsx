@@ -28,7 +28,11 @@ import ReferEarn from "./pages/ReferEarn";
 import ReferralRedirect from "./pages/ReferralRedirect";
 import AdminTokens from "./pages/AdminTokens";
 import Admin from "./pages/Admin";
+import Products from "./pages/Products";
 import Contacts from "./pages/Contacts";
+import ProductEditor from "./pages/ProductEditor";
+import PublicProduct from "./pages/PublicProduct";
+import ProductOrder from "./pages/ProductOrder";
 
 export default function App() {
   return (
@@ -67,7 +71,12 @@ export default function App() {
         <Route path="/link-in-bio" element={<LinkInBio />} />
         <Route path="/appointment-booking" element={<AppointmentBooking />} />
         <Route path="/book/:username" element={<PublicBooking />} />
+        <Route path="/products" element={<Products />} />
         <Route path="/contacts" element={<Contacts />} />
+        <Route path="/products/new" element={<ProductEditor />} />
+        <Route path="/products/:id" element={<ProductEditor />} />
+        <Route path="/p/:slug" element={<PublicProduct />} />
+        <Route path="/order/:token" element={<ProductOrder />} />
         <Route path="/go/:token" element={<ResourceRedirect />} />
         <Route path="/:username" element={<PublicBio />} />
 

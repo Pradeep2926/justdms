@@ -30,7 +30,7 @@ const NAV_ITEMS = [
   { to: "/dashboard", icon: Activity, label: "Dashboard" },
   { to: "/automation", icon: Zap, label: "Automations" },
   { to: "/contacts", icon: Users, label: "Contacts", pro: true },
-  { to: "/dashboard", icon: Package, label: "Products", disabled: true },
+  { to: "/products", icon: Package, label: "Products", pro: true },
   { to: "/settings", icon: Settings, label: "Settings" },
   { to: "/billing", icon: CreditCard, label: "Billing" },
   { to: "/refer", icon: Gift, label: "Refer & Earn" },
@@ -178,7 +178,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate }) {
             type="button"
             onClick={() => { onNavigate?.(); openUpgrade("manual"); }}
             title="WhatsApp support is on Pro. On the free plan, email support@justdms.in"
-            className="mb-2 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-3 text-sm font-bold text-slate-500 transition hover:border-amber-200 hover:bg-amber-50"
+            className="mb-2 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-2 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-600"
           >
             <Lock className="h-4 w-4 shrink-0" />
             WhatsApp Support

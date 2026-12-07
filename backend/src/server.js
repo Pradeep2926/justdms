@@ -64,6 +64,11 @@ app.use("/webhook", webhookRoutes);
 app.use("/billing", billingRoutes);
 app.use("/bio", bioRoutes);
 app.use("/booking", bookingRoutes);
+app.use("/products", require("./routes/products.routes").createProductsRouter({
+  db: require("./lib/supabase"),
+  getUser: (req) => require("./lib/requestUser").getRequestUser(req),
+  sendEmail: require("./services/bookingEmail.service").sendBookingEmail,
+}));
 app.use("/contacts", require("./routes/contacts.routes").createContactsRouter({
   db: require("./lib/supabase"),
   getUser: (req) => require("./lib/requestUser").getRequestUser(req),
