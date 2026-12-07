@@ -17,7 +17,9 @@ import {
   Gift,
   ShieldCheck,
   RefreshCw,
+  Lock,
 } from "lucide-react";
+import { useUpgrade } from "../subscription/UpgradeContext";
 import { useAuth } from "../../hooks/useAuth";
 import { useInstagram } from "../../hooks/useInstagram";
 import logoUrl from "../../assets/justdms-logo.png";
@@ -27,7 +29,7 @@ import { useAdminAccess } from "../../hooks/useAdminAccess";
 const NAV_ITEMS = [
   { to: "/dashboard", icon: Activity, label: "Dashboard" },
   { to: "/automation", icon: Zap, label: "Automations" },
-  { to: "/dashboard", icon: Users, label: "Contacts", disabled: true },
+  { to: "/contacts", icon: Users, label: "Contacts", pro: true },
   { to: "/dashboard", icon: Package, label: "Products", disabled: true },
   { to: "/settings", icon: Settings, label: "Settings" },
   { to: "/billing", icon: CreditCard, label: "Billing" },
@@ -38,6 +40,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate }) {
   const { user, logout } = useAuth();
   const { ig } = useInstagram(user?.email);
   const { isPro } = useSubscription(user);
+  const { openUpgrade } = useUpgrade();
   const isAdmin = useAdminAccess(user);
 
   return (
@@ -68,7 +71,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate }) {
       </div>
 
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5">
-        {NAV_ITEMS.map(({ to, icon: Icon, label, disabled }) =>
+        {NAV_ITEMS.map(({ to, icon: Icon, label, disabled, pro }) =>
           disabled ? (
             <div
               key={label}
@@ -96,6 +99,11 @@ export default function Sidebar({ mobileOpen = false, onNavigate }) {
             >
               <Icon className="h-5 w-5" />
               {label}
+              {pro && (
+                <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+                  <Crown className="h-3 w-3" /> Pro
+                </span>
+              )}
             </NavLink>
           )
         )}
@@ -154,15 +162,29 @@ export default function Sidebar({ mobileOpen = false, onNavigate }) {
       </div>
 
       <div className="border-t border-slate-100 p-4">
-        <a
-          href="https://wa.me/917799100870"
-          target="_blank"
-          rel="noreferrer"
-          className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-600"
-        >
-          <MessageCircle className="h-4 w-4" />
-          WhatsApp Support
-        </a>
+        {isPro ? (
+          <a
+            href="https://wa.me/917799100870"
+            target="_blank"
+            rel="noreferrer"
+            className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-600"
+          >
+            <MessageCircle className="h-4 w-4" />
+            WhatsApp Support
+            <Crown className="h-3.5 w-3.5 text-amber-200" aria-label="Pro" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { onNavigate?.(); openUpgrade("manual"); }}
+            title="WhatsApp support is on Pro. On the free plan, email support@justdms.in"
+            className="mb-2 flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 py-3 text-sm font-bold text-slate-500 transition hover:border-amber-200 hover:bg-amber-50"
+          >
+            <Lock className="h-4 w-4 shrink-0" />
+            WhatsApp Support
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white"><Crown className="h-2.5 w-2.5" /> Pro</span>
+          </button>
+        )}
         <button
           onClick={() => {
             onNavigate?.();

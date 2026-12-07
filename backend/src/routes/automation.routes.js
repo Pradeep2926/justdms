@@ -2,6 +2,7 @@ const express = require("express");
 const supabase = require("../lib/supabase");
 const { getAuthenticatedUser } = require("../lib/authClient");
 const { normalizeStoryReplyMatch, normalizeTriggerType } = require("../lib/inboundTrigger");
+const { normalizeLeadCapture } = require("../lib/leadCapture");
 const {
   normalizeEmail,
   ownsAutomationEmail,
@@ -35,6 +36,7 @@ const AUTOMATION_UPDATE_FIELDS = [
   "resource_buttons",
   "story_reply_enabled",
   "story_reply_match",
+  "lead_capture",
   "is_active",
 ];
 
@@ -76,6 +78,7 @@ async function runWithLegacyColumnFallback(record, write) {
     "resource_buttons",
     "story_reply_enabled",
     "story_reply_match",
+    "lead_capture",
   ];
 
   for (let attempt = 0; attempt <= optionalColumns.length; attempt += 1) {
@@ -407,6 +410,7 @@ router.post("/", requireAutomationPlan, async (req, res) => {
       resource_buttons,
       story_reply_enabled,
       story_reply_match,
+      lead_capture,
       is_active,
     } = req.body;
 
@@ -443,6 +447,7 @@ router.post("/", requireAutomationPlan, async (req, res) => {
       // A comment automation can also answer replies to the creator's stories.
       story_reply_enabled: normalizedTriggerType === "comment" && story_reply_enabled === true,
       story_reply_match: normalizeStoryReplyMatch(story_reply_match),
+      ...(lead_capture !== undefined ? { lead_capture: normalizeLeadCapture(lead_capture) } : {}),
       trigger_match_type:
         trigger_match_type === "contains" ? "contains" : "exact",
       trigger_value,
@@ -461,8 +466,10 @@ router.post("/", requireAutomationPlan, async (req, res) => {
           : "",
       opening_dm_button_text:
         opening_dm_button_text || "Get Details",
+      // Collect leads replaces the follow gate.
       follow_required:
-        normalizedTriggerType === "comment" && Boolean(follow_required),
+        normalizedTriggerType === "comment" && Boolean(follow_required) &&
+        !normalizeLeadCapture(lead_capture).enabled,
       not_following_message:
         not_following_message ||
         "Oops! It looks like you’re not following us yet 👀\n\nThis resource is available only to our followers.\n\nPlease visit our profile, follow us, and then tap ‘I’m Following’ below.",
@@ -545,6 +552,10 @@ router.patch("/:id", requireAutomationPlan, async (req, res) => {
     }
     if ("story_reply_enabled" in updates) updates.story_reply_enabled = updates.story_reply_enabled === true;
     if ("story_reply_match" in updates) updates.story_reply_match = normalizeStoryReplyMatch(updates.story_reply_match);
+    if ("lead_capture" in updates) {
+      updates.lead_capture = normalizeLeadCapture(updates.lead_capture);
+      if (updates.lead_capture.enabled) updates.follow_required = false;
+    }
     updates.updated_at = new Date().toISOString();
 
     const { data: ownedAutomation, error: ownershipError } = await supabase

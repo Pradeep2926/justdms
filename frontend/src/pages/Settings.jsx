@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, MessageCircle, Save, Settings as SettingsIcon } from "lucide-react";
+import { CheckCircle2, Clock, Crown, Lock, Mail, MessageCircle, Save, Settings as SettingsIcon } from "lucide-react";
+import { useSubscription } from "../hooks/useSubscription";
+import { useUpgrade } from "../components/subscription/UpgradeContext";
 import AppLayout from "../components/layout/AppLayout";
 import { useAuth } from "../hooks/useAuth";
 import { useSearchParams, Link } from "react-router-dom";
@@ -13,6 +15,8 @@ import { supabase } from "../lib/supabase";
 export default function Settings() {
   const { user, loading: authLoading } = useAuth({ redirectOnFail: true });
   const [params, setParams] = useSearchParams();
+  const { isPro } = useSubscription(user);
+  const { openUpgrade } = useUpgrade();
   const tab = ["general", "accounts", "billing"].includes(params.get("tab")) ? params.get("tab") : "general";
   const { ig, connected, reconnectRequired, loading: accountLoading } = useInstagram(user?.email);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -162,27 +166,62 @@ export default function Settings() {
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-6 sm:px-8">
               <div>
                 <h2 className="text-xl font-bold text-ink-900">Support channel</h2>
-                <p className="mt-1 text-sm text-slate-500">Chat with the JustDMs team when you need help.</p>
+                <p className="mt-1 text-sm text-slate-500">Email us at support@justdms.in and we will reply within 24 hours.</p>
               </div>
             </div>
-            <div className="px-5 py-6 sm:px-8 sm:py-8">
+            <div className="grid gap-4 px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-2">
               <a
-                href="https://wa.me/917799100870"
-                target="_blank"
-                rel="noreferrer"
-                className="flex flex-col gap-4 rounded-lg border border-emerald-200 bg-emerald-50 p-5 transition hover:border-emerald-300 hover:bg-emerald-100 sm:flex-row sm:items-center sm:justify-between"
+                href="mailto:support@justdms.in?subject=JustDMs%20support"
+                className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 p-5 transition hover:border-brand-300 hover:bg-brand-100"
               >
-                <span className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
+                  <Mail className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-slate-900">Email support</span>
+                  <span className="mt-0.5 block break-all text-sm font-semibold text-brand-700">support@justdms.in</span>
+                  <span className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Clock className="h-3.5 w-3.5" /> We reply within 24 hours.</span>
+                </span>
+              </a>
+
+              {isPro ? (
+                <a
+                  href="https://wa.me/917799100870"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5 transition hover:border-emerald-300 hover:bg-emerald-100"
+                >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-white">
                     <MessageCircle className="h-5 w-5" />
                   </span>
-                  <span>
-                    <span className="block font-bold text-slate-900">WhatsApp support</span>
-                    <span className="mt-0.5 block text-sm text-slate-600">+91 77991 00870</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
+                      WhatsApp support
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"><Crown className="h-3 w-3" /> Pro</span>
+                    </span>
+                    <span className="mt-0.5 block text-sm text-slate-600">Chat with the JustDMs team on WhatsApp.</span>
+                    <span className="mt-1 block text-xs font-bold text-emerald-700">Start chat</span>
                   </span>
-                </span>
-                <span className="text-sm font-bold text-emerald-700">Start chat</span>
-              </a>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openUpgrade("manual")}
+                  className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-5 text-left transition hover:border-amber-200 hover:bg-amber-50/50"
+                >
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-500">
+                    <Lock className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2 font-bold text-slate-700">
+                      WhatsApp support
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"><Crown className="h-3 w-3" /> Pro</span>
+                    </span>
+                    <span className="mt-0.5 block text-sm text-slate-500">Chat with us directly on WhatsApp on the Pro plan.</span>
+                    <span className="mt-1 block text-xs font-bold text-brand-700">Upgrade to Pro</span>
+                  </span>
+                </button>
+              )}
             </div>
           </section>
           </>}

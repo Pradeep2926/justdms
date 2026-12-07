@@ -13,6 +13,7 @@ function commentHarness({ failOnce = false, successBeforeError = false, state: i
   const events = [];
   const clone = value => value ? structuredClone(value) : value;
   const context = {
+    leadCapture: require("./leadCapture"),
     console: { log() {}, warn() {}, error() {} },
     serializeComment: createCommentQueue(), commentWasHandled, recoveredOpeningState,
     automationMatchesComment: () => true,
@@ -108,6 +109,7 @@ test("six previously sent comments are reported as handled, including older comm
   vm.runInNewContext(source.slice(source.indexOf('router.post("/retrigger/'), source.indexOf('router.get("/instagram"')), {
     console: { error() {} }, commentWasHandled, recoveredOpeningState, sameEmail,
     getRequestUser: async () => ({ id: "owner", email: "Owner@Example.com" }),
+    ownerIsPro: async () => true,
     router: { post: (_, fn) => { handler = fn; } },
     supabase: { from(table) { const q = {
       select() { return q; }, eq() { return q; }, in() { return q; },

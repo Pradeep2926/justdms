@@ -29,6 +29,7 @@ async function receive(message, automations, overrides = {}) {
     sendResource: async ({ automation }) => { sent.push(automation.id); },
     checkFollowStatus: async () => ({ status: "following" }),
     sendFollowPrompt: async () => {},
+    findPendingLeadInteraction: async () => null,
     ...overrides,
   };
   const processInboundMessage = vm.runInNewContext(`${handlerSource}\nprocessInboundMessage`, context);

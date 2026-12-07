@@ -28,6 +28,7 @@ import ReferEarn from "./pages/ReferEarn";
 import ReferralRedirect from "./pages/ReferralRedirect";
 import AdminTokens from "./pages/AdminTokens";
 import Admin from "./pages/Admin";
+import Contacts from "./pages/Contacts";
 
 export default function App() {
   return (
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="/link-in-bio" element={<LinkInBio />} />
         <Route path="/appointment-booking" element={<AppointmentBooking />} />
         <Route path="/book/:username" element={<PublicBooking />} />
+        <Route path="/contacts" element={<Contacts />} />
         <Route path="/go/:token" element={<ResourceRedirect />} />
         <Route path="/:username" element={<PublicBio />} />
 

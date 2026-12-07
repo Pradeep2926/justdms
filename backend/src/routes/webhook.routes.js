@@ -20,6 +20,8 @@ const { createWebhookReceiver } = require("../lib/webhookReceipt");
 const { getRequestUser, sameEmail } = require("../lib/requestUser");
 const { createSignatureCheck } = require("../lib/webhookSignature");
 const { createCommentQueue, commentWasHandled, recoveredOpeningState } = require("../lib/commentProcessing");
+const leadCapture = require("../lib/leadCapture");
+const { isActiveProSubscription } = require("../lib/automationAccess");
 const serializeComment = createCommentQueue();
 
 const router = express.Router();
@@ -829,6 +831,22 @@ async function sendAlreadyDeliveredNotice({ account, automation, interaction }) 
 }
 
 async function sendResource({ account, automation, interaction }) {
+  // Lead capture: ask the automation's questions before the first delivery.
+  if (!interaction.resource_delivered_at && interaction.resource_delivery_status !== "delivered") {
+    const field = leadCapture.nextLeadField(automation, interaction.lead_data);
+    if (field) {
+      const config = leadCapture.normalizeLeadCapture(automation.lead_capture);
+      const isFirstQuestion = !interaction.lead_data || !Object.keys(interaction.lead_data).length;
+      return askLeadQuestion({
+        account,
+        automation,
+        interaction,
+        field,
+        prefix: isFirstQuestion ? config.intro : "",
+      });
+    }
+  }
+
   if (interaction.resource_delivered_at) {
     const { data: sentEvent } = await supabase
       .from("automation_events")
@@ -1234,7 +1252,9 @@ async function processCommentUnlocked({ body, entry, change, value, automationOv
     }
   }
 
-  const openingDmEnabled = automation.opening_dm_enabled !== false;
+  // With Collect leads on, the first lead question is the opening DM.
+  const openingDmEnabled =
+    automation.opening_dm_enabled !== false && !leadCapture.leadCaptureEnabled(automation);
 
   if (!openingDmEnabled && !interaction.resource_delivered_at) {
     await saveAutomationEvent({
@@ -1611,6 +1631,114 @@ async function processPostback({ body, messaging }) {
   }
 }
 
+async function askLeadQuestion({ account, automation, interaction, field, prefix = "" }) {
+  const question = leadCapture.questionFor(automation, field);
+  const text = prefix ? `${prefix}\n\n${question}` : question;
+  // Someone who has only commented can first be messaged only as a reply to that comment.
+  const firstContact = Boolean(interaction.comment_id) && !interaction.opening_dm_sent_at;
+  if (firstContact) {
+    await sendOpeningDirectMessage({ account, commentId: interaction.comment_id, text });
+  } else {
+    await sendInstagramMessage({
+      account,
+      recipient: { id: interaction.instagram_sender_id },
+      text,
+    });
+  }
+  await saveAutomationEvent({
+    interactionId: interaction.id,
+    automationId: automation.id,
+    connectedAccountId: account.id,
+    instagramSenderId: interaction.instagram_sender_id,
+    commentId: interaction.comment_id,
+    mediaId: interaction.media_id,
+    eventType: "lead_question_sent",
+    direction: "outbound",
+    status: "sent",
+    payload: { field },
+  });
+  return upsertInteraction(interaction, {
+    current_step: `${leadCapture.STEP_PREFIX}${field}`,
+    ...(firstContact ? { opening_dm_sent_at: new Date().toISOString() } : {}),
+  });
+}
+
+// The newest interaction of this person, on this account, that is waiting for a lead answer.
+async function findPendingLeadInteraction({ account, senderId }) {
+  const { data } = await supabase
+    .from("automation_interactions")
+    .select("*")
+    .eq("instagram_sender_id", senderId)
+    .in("current_step", leadCapture.LEAD_STEPS);
+  return (data || [])
+    .filter((row) => row.connected_account_id === account.id && leadCapture.isAnswerWindowOpen(row))
+    .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0] || null;
+}
+
+async function handleLeadAnswer({ account, recipientId, interaction, text }) {
+  const field = leadCapture.fieldFromStep(interaction.current_step);
+  const { data: automation } = await supabase
+    .from("automations")
+    .select("*")
+    .eq("id", interaction.automation_id)
+    .maybeSingle();
+  if (!field || !automation) return { status: "skipped", reason: "lead_automation_not_found" };
+
+  const messagingAccount = { ...account, messaging_owner_id: recipientId };
+  const result = leadCapture.validateLeadAnswer(field, text);
+  const context = interaction.raw_context || {};
+  let leadData = { ...(interaction.lead_data || {}) };
+
+  await saveAutomationEvent({
+    interactionId: interaction.id,
+    automationId: automation.id,
+    connectedAccountId: account.id,
+    instagramSenderId: interaction.instagram_sender_id,
+    eventType: "lead_answer_received",
+    direction: "inbound",
+    status: result.ok ? "sent" : "skipped",
+    payload: { field, valid: result.ok },
+  });
+
+  if (!result.ok) {
+    const attempts = (context.lead_invalid_attempts || 0) + 1;
+    if (attempts < leadCapture.MAX_INVALID_ATTEMPTS) {
+      await sendInstagramMessage({ account: messagingAccount, recipient: { id: interaction.instagram_sender_id }, text: result.message });
+      await upsertInteraction(interaction, { raw_context: { ...context, lead_invalid_attempts: attempts } });
+      return { status: "processed", reason: "lead_answer_invalid" };
+    }
+    // Don't hold the resource back forever: skip this question after repeated invalid answers.
+    leadData = { ...leadData, [`${field}_skipped`]: true };
+  } else {
+    leadData = { ...leadData, [field]: result.value, captured_at: new Date().toISOString() };
+  }
+
+  let updated = await upsertInteraction(interaction, {
+    lead_data: leadData,
+    raw_context: { ...context, lead_invalid_attempts: 0 },
+  });
+
+  const nextField = leadCapture.nextLeadField(automation, leadData);
+  if (nextField) {
+    await askLeadQuestion({ account: messagingAccount, automation, interaction: updated, field: nextField });
+    return { status: "processed", reason: "lead_question_sent" };
+  }
+
+  updated = await upsertInteraction(updated, { current_step: "lead_captured" });
+  await saveAutomationEvent({
+    interactionId: interaction.id,
+    automationId: automation.id,
+    connectedAccountId: account.id,
+    instagramSenderId: interaction.instagram_sender_id,
+    eventType: "lead_captured",
+    direction: "inbound",
+    status: "sent",
+    payload: { fields: Object.keys(leadData).filter((key) => leadCapture.LEAD_FIELDS.includes(key)) },
+  });
+  await sendResource({ account: messagingAccount, automation, interaction: updated });
+  return { status: "processed", reason: "lead_captured" };
+}
+
 function dmAutomationMatches(automation, messageText) {
   const normalizedText = String(messageText || "").trim().toLowerCase();
   const keywords = String(automation.trigger_value || "")
@@ -1639,6 +1767,12 @@ async function processInboundMessage({ messaging }) {
   if (!account?.user_email) {
     console.warn("⚠️ No connected account found for inbound DM:", recipientId);
     return { status: "skipped", reason: "inbound_account_not_found" };
+  }
+
+  // A reply to a lead-capture question is an answer, not a new trigger.
+  if (!isStoryReply(messaging.message)) {
+    const pendingLead = await findPendingLeadInteraction({ account, senderId });
+    if (pendingLead) return handleLeadAnswer({ account, recipientId, interaction: pendingLead, text });
   }
 
   const { data: automations = [], error } = await supabase
@@ -1777,6 +1911,16 @@ async function fetchCommentsForRetrigger({ account, mediaId, limit = 250 }) {
   return comments.slice(0, limit);
 }
 
+async function ownerIsPro(email) {
+  const { data, error } = await supabase
+    .from("subscriptions")
+    .select("status,ends_at,current_end,referral_access_end")
+    .eq("user_email", String(email || "").toLowerCase())
+    .maybeSingle();
+  if (error) throw error;
+  return isActiveProSubscription(data);
+}
+
 router.post("/retrigger/:automationId", async (req, res) => {
   try {
     const { automationId } = req.params;
@@ -1797,6 +1941,10 @@ router.post("/retrigger/:automationId", async (req, res) => {
     }
     if (!sameEmail(user.email, automation.user_email)) {
       return res.status(403).json({ error: "This automation does not belong to this user" });
+    }
+    // Replying to missed comments is a Pro feature.
+    if (!(await ownerIsPro(user.email))) {
+      return res.status(403).json({ error: "Replying to missed comments is available on the Pro plan.", code: "PRO_REQUIRED" });
     }
     if (automation.is_active === false) {
       return res.status(400).json({ error: "Activate the automation before re-triggering it" });
